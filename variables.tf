@@ -188,6 +188,21 @@ variable "ses_identity_arns" {
 }
 
 # ----------------------------------------------------------------------
+# Optional: AWS roles for credentials
+# ----------------------------------------------------------------------
+
+variable "credential_proxy_assume_role_arns" {
+  description = "Optional. IAM roles, as exact ARNs without wildcards, that the platform's AWS credentials with use_instance_role may name, including the role a Bedrock model on an AWS role uses. Grants the instance role sts:AssumeRole on exactly these roles; each role's trust policy must name the instance role (output instance_role_arn). Empty (the default) grants nothing."
+  type        = list(string)
+  default     = []
+
+  validation {
+    condition     = alltrue([for arn in var.credential_proxy_assume_role_arns : can(regex("^arn:aws[a-z-]*:iam::[0-9]{12}:role/[^*?]+$", arn))])
+    error_message = "credential_proxy_assume_role_arns must hold exact IAM role ARNs without wildcards, as in arn:aws:iam::123456789012:role/exo-bedrock."
+  }
+}
+
+# ----------------------------------------------------------------------
 # Optional: meta
 # ----------------------------------------------------------------------
 

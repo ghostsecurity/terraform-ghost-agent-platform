@@ -47,6 +47,17 @@ resource "kubernetes_namespace_v1" "this" {
 # ----------------------------------------------------------------------
 
 locals {
+  # EKS hands a pod its Pod Identity credentials only when the pod starts.
+  # An annotation naming the association changes the pod template when
+  # one is added, replaced, or removed, so the pod restarts and picks up
+  # the change. Pods without an association get no annotation.
+  gateway_pod_annotations = var.enable_ses_email ? {
+    "exo.ghost.security/pod-identity-association" = aws_eks_pod_identity_association.gateway[0].association_id
+  } : {}
+  credential_proxy_pod_annotations = local.credential_proxy_identity ? {
+    "exo.ghost.security/pod-identity-association" = aws_eks_pod_identity_association.credential_proxy[0].association_id
+  } : {}
+
   helm_values = {
     global = {
       imageRegistry = var.image_registry
@@ -70,10 +81,18 @@ locals {
       podCIDRs = local.pod_cidrs
     }
 
-    gateway         = merge(local.control_plane_placement, { clusterIP = local.gateway_ip })
-    credentialProxy = merge(local.control_plane_placement, { clusterIP = local.credential_proxy_ip })
-    ui              = merge(local.control_plane_placement, { clusterIP = local.ui_ip })
-    updater         = local.control_plane_placement
+    gateway = merge(
+      local.control_plane_placement,
+      { clusterIP = local.gateway_ip },
+      { for k, v in { podAnnotations = local.gateway_pod_annotations } : k => v if length(v) > 0 },
+    )
+    credentialProxy = merge(
+      local.control_plane_placement,
+      { clusterIP = local.credential_proxy_ip },
+      { for k, v in { podAnnotations = local.credential_proxy_pod_annotations } : k => v if length(v) > 0 },
+    )
+    ui      = merge(local.control_plane_placement, { clusterIP = local.ui_ip })
+    updater = local.control_plane_placement
     database = merge(local.control_plane_placement, {
       persistence = { storageClass = kubernetes_storage_class_v1.database.metadata[0].name }
     })
@@ -141,5 +160,6 @@ resource "helm_release" "this" {
     # must exist first.
     aws_eks_pod_identity_association.updater,
     aws_eks_pod_identity_association.gateway,
+    aws_eks_pod_identity_association.credential_proxy,
   ]
 }

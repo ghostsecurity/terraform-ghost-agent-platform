@@ -77,10 +77,11 @@ output "database_snapshot_policy_arn" {
 }
 
 output "iam_role_arns" {
-  description = "ARNs of the IAM roles the platform's pods assume through EKS Pod Identity. gateway is empty unless enable_ses_email is true."
+  description = "ARNs of the IAM roles the platform's pods assume through EKS Pod Identity. gateway is empty unless enable_ses_email is true; credential_proxy is empty unless credential_proxy_assume_role_arns is set."
   value = {
-    updater = aws_iam_role.updater.arn
-    gateway = var.enable_ses_email ? aws_iam_role.gateway[0].arn : ""
+    updater          = aws_iam_role.updater.arn
+    gateway          = var.enable_ses_email ? aws_iam_role.gateway[0].arn : ""
+    credential_proxy = local.credential_proxy_identity ? aws_iam_role.credential_proxy[0].arn : ""
   }
 }
 

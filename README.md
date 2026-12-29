@@ -124,7 +124,7 @@ On EKS the platform runs from Ghost's Helm chart, with workers on their own node
 | EFS file systems and storage classes | Terraform | Terraform | Terraform | you |
 | Encryption key (backed up in Secrets Manager) | Terraform | Terraform | Terraform | you |
 | Load balancer, certificate, DNS | Terraform | Terraform | certificate from Terraform | you |
-| AWS identities (new-version checks, SES email) | Terraform | Terraform | Terraform | you |
+| AWS identities (new-version checks, SES email, credential roles) | Terraform | Terraform | Terraform | you |
 | Ghost support access | Terraform | Terraform | Terraform | not available |
 | Platform upgrades | `exo_version` | `exo_version` | `helm upgrade` or GitOps | `helm upgrade`, as the UI shows |
 
@@ -358,6 +358,7 @@ See [variables.tf](variables.tf) for the full input list. Most useful overrides:
 | `image_signing_identity_regex` | Ghost rotates the publish workflow path or pre-release tag pattern |
 | `enable_ses_email` | Send transactional email (password resets, invites) through Amazon SES using the instance IAM role - no stored SMTP password (see [Email via Amazon SES](#email-via-amazon-ses)) |
 | `ses_identity_arns` | Restrict the SES grant to specific verified identity ARNs instead of any identity in the account |
+| `credential_proxy_assume_role_arns` | Let the platform's AWS credentials assume these roles with no stored secret (see [AWS roles for credentials](#aws-roles-for-credentials)) |
 
 ## Email via Amazon SES
 
@@ -401,6 +402,53 @@ hence the second entry above. Accounts with no default configuration set can
 omit it. This only matters when you scope the grant; leaving
 `ses_identity_arns = []` (the default, Resource `*`) covers the configuration
 set automatically.
+
+## AWS roles for credentials
+
+An AWS credential in the platform can use `use_instance_role`: it stores no AWS
+secret and names only a role, which the credential proxy assumes starting from
+the instance role. Runs then call AWS as that role, through the `aws` CLI or a
+Bedrock model set to authenticate with an AWS role.
+
+List the roles credentials may name:
+
+```hcl
+module "ghost_agent" {
+  # ...
+  credential_proxy_assume_role_arns = [
+    "arn:aws:iam::123456789012:role/exo-bedrock",
+  ]
+}
+```
+
+This grants the instance role `sts:AssumeRole` on those roles only. Each role's
+trust policy must allow the instance role (output `instance_role_arn`):
+
+```json
+{
+  "Effect": "Allow",
+  "Principal": { "AWS": "arn:aws:iam::123456789012:role/ghost-agent-vm" },
+  "Action": "sts:AssumeRole"
+}
+```
+
+Name the instance role as the principal, not the account
+(`arn:aws:iam::123456789012:root`): a trust policy that names the account lets
+any identity in it with `sts:AssumeRole` permission assume the role.
+
+The credential that names the role holds
+`{"use_instance_role": true, "role_arn": "arn:aws:iam::123456789012:role/exo-bedrock", "region": "us-east-1"}`.
+
+Every workspace on the platform can name any listed role. To keep a role to one
+workspace, require an external ID in its trust policy
+(`"Condition": {"StringEquals": {"sts:ExternalId": "<random value>"}}`) and put
+the same value in that workspace's credential as `"external_id"`. The platform
+never shows a stored credential again, so other workspaces cannot read it.
+
+Every platform container that can reach the instance metadata service can use
+the instance role, and with this grant assume the listed roles: the gateway,
+the credential proxy, the updater, the UI, and the log forwarder when it is
+turned on. Workers and the database run on internal networks without it.
 
 ## Production recommendations
 

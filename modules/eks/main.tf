@@ -53,6 +53,8 @@ locals {
 
   ses_region = var.ses_region != "" ? var.ses_region : local.region
 
+  credential_proxy_identity = length(var.credential_proxy_assume_role_arns) > 0
+
   # Optional toleration fields left unset are dropped rather than passed
   # to the chart as nulls.
   worker_tolerations        = [for t in var.worker_tolerations : { for k, v in t : k => v if v != null }]
