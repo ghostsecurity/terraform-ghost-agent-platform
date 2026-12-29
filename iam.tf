@@ -85,6 +85,18 @@ resource "aws_iam_role_policy" "vm_runtime" {
           Resource = length(var.ses_identity_arns) > 0 ? var.ses_identity_arns : ["*"]
         },
       ] : [],
+      # Opt-in: lets the credential proxy assume the roles that AWS
+      # credentials with use_instance_role name, starting from this
+      # instance role. Workers cannot reach the instance metadata
+      # service, so they never hold it.
+      length(var.credential_proxy_assume_role_arns) > 0 ? [
+        {
+          Sid      = "AssumeCredentialRoles"
+          Effect   = "Allow"
+          Action   = ["sts:AssumeRole"]
+          Resource = var.credential_proxy_assume_role_arns
+        },
+      ] : [],
     )
   })
 }

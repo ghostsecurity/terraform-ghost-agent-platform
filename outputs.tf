@@ -33,6 +33,11 @@ output "instance_id" {
   value       = aws_instance.vm.id
 }
 
+output "instance_role_arn" {
+  description = "ARN of the instance role. Roles listed in credential_proxy_assume_role_arns name it in their trust policy."
+  value       = aws_iam_role.vm.arn
+}
+
 output "data_volume_snapshot_policy_arn" {
   description = "ARN of the Data Lifecycle Manager policy taking scheduled snapshots of the data volume. Empty when enable_data_volume_snapshots is false."
   value       = var.enable_data_volume_snapshots ? aws_dlm_lifecycle_policy.data[0].arn : ""
